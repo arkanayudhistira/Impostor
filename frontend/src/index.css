@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Disable blue tap-highlight on mobile browsers */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
