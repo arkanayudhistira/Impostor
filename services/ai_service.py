@@ -65,7 +65,8 @@ async def generate_word_pair(category: str) -> tuple[str, str]:
 async def generate_question(category: str) -> str:
     items = await _generate_list(
         f'Generate between 4 and 20 personal or subjective questions for the category "{category}". '
-        "Each question must be suitable for a party game: interesting, open-ended, not factual, "
-        "with no single obvious correct answer. Minimum 4, maximum 20."
+        "Each question must be fun for a party game: interesting, open-ended, and not factual are a must, "
+        "playful, devious, embarrassing, and funny are great, sexual or explicit questions are fine. "
+        "There is no single obvious correct answer. Minimum 4, maximum 20."
     )
     return random.choice(items)
