@@ -15,9 +15,44 @@ function buildWsUrl(code, pid) {
   return `${proto}//${window.location.host}/ws/${code}/${pid}`
 }
 
+function getInviteCodeFromUrl() {
+  const params = new URLSearchParams(window.location.search)
+  const queryCode = params.get('room') || params.get('code')
+  if (queryCode) {
+    return queryCode.trim().toUpperCase().slice(0, 6)
+  }
+  const match = window.location.pathname.match(/^\/join\/([A-Za-z0-9]{1,6})\/?$/i)
+  if (match) {
+    return match[1].toUpperCase()
+  }
+  return ''
+}
+
+function clearInviteFromUrl() {
+  const url = new URL(window.location.href)
+  let changed = false
+  if (url.searchParams.has('room')) {
+    url.searchParams.delete('room')
+    changed = true
+  }
+  if (url.searchParams.has('code')) {
+    url.searchParams.delete('code')
+    changed = true
+  }
+  if (/^\/join\/[A-Za-z0-9]{1,6}\/?$/i.test(url.pathname)) {
+    url.pathname = '/'
+    changed = true
+  }
+  if (changed) {
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+  }
+}
+
 export function GameProvider({ children }) {
   const [playerId, setPlayerId] = useState(() => localStorage.getItem('playerId') ?? '')
   const [roomCode, setRoomCode] = useState(() => localStorage.getItem('roomCode') ?? '')
+  const [inviteCode, setInviteCode] = useState(() => getInviteCodeFromUrl())
+  const [joiningInvite, setJoiningInvite] = useState(false)
   const [room, setRoom] = useState(null)
   const [roleCard, setRoleCard] = useState(null)
   const [gameOver, setGameOver] = useState(null)
@@ -25,6 +60,7 @@ export function GameProvider({ children }) {
 
   const wsRef = useRef(null)
   const reconnectTimerRef = useRef(null)
+  const inviteAttemptedRef = useRef('')
 
   // --------------------------------------------------------------------------
   // WebSocket management
@@ -80,22 +116,64 @@ export function GameProvider({ children }) {
     wsRef.current = ws
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-connect on mount if credentials exist (e.g. page refresh)
+  // Auto-connect on mount if credentials exist, or auto-join an invite URL
   useEffect(() => {
-    const pid = localStorage.getItem('playerId')
-    const code = localStorage.getItem('roomCode')
-    if (pid && code) {
-      setPlayerId(pid)
-      setRoomCode(code)
-      connect(code, pid)
-    }
-    return () => {
+    const cleanup = () => {
       clearTimeout(reconnectTimerRef.current)
       if (wsRef.current) {
         wsRef.current.onclose = null
         wsRef.current.close()
       }
     }
+
+    const pid = localStorage.getItem('playerId')
+    const code = localStorage.getItem('roomCode')
+    const savedName = localStorage.getItem('playerName')?.trim()
+    const urlInvite = getInviteCodeFromUrl()
+
+    if (urlInvite) {
+      if (pid && code === urlInvite) {
+        setPlayerId(pid)
+        setRoomCode(code)
+        connect(code, pid)
+        clearInviteFromUrl()
+        setInviteCode('')
+        return cleanup
+      }
+
+      if (pid || code) {
+        localStorage.removeItem('playerId')
+        localStorage.removeItem('roomCode')
+        setPlayerId('')
+        setRoomCode('')
+        setRoom(null)
+      }
+
+      if (savedName) {
+        if (inviteAttemptedRef.current === urlInvite) {
+          return cleanup
+        }
+        inviteAttemptedRef.current = urlInvite
+        setJoiningInvite(true)
+        joinRoom(urlInvite, savedName)
+          .catch((err) => {
+            setError(err.message || 'Failed to join room')
+          })
+          .finally(() => {
+            setJoiningInvite(false)
+          })
+      }
+
+      return cleanup
+    }
+
+    if (pid && code) {
+      setPlayerId(pid)
+      setRoomCode(code)
+      connect(code, pid)
+    }
+
+    return cleanup
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = useCallback((type, data = {}) => {
@@ -140,36 +218,50 @@ export function GameProvider({ children }) {
   // --------------------------------------------------------------------------
 
   const createRoom = async (name) => {
+    const cleanName = name.trim()
     const res = await fetch(`${API_BASE}/api/rooms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host_name: name }),
+      body: JSON.stringify({ host_name: cleanName }),
     })
     const body = await res.json()
     if (!res.ok) throw new Error(body.detail ?? 'Failed to create room')
+    localStorage.setItem('playerName', cleanName)
+    clearInviteFromUrl()
+    setInviteCode('')
     _saveSession(body.player_id, body.room_code)
     connect(body.room_code, body.player_id)
   }
 
   const joinRoom = async (code, name) => {
-    const res = await fetch(`${API_BASE}/api/rooms/${code}/join`, {
+    const cleanCode = code.trim().toUpperCase()
+    const cleanName = name.trim()
+    const res = await fetch(`${API_BASE}/api/rooms/${encodeURIComponent(cleanCode)}/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ player_name: name }),
+      body: JSON.stringify({ player_name: cleanName }),
     })
     const body = await res.json()
     if (!res.ok) throw new Error(body.detail ?? 'Failed to join room')
+    localStorage.setItem('playerName', cleanName)
+    clearInviteFromUrl()
+    setInviteCode('')
     _saveSession(body.player_id, body.room_code)
     connect(body.room_code, body.player_id)
   }
 
-  const leaveRoom = useCallback(() => _clearSession(), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const leaveRoom = useCallback(() => {
+    clearInviteFromUrl()
+    setInviteCode('')
+    _clearSession()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const isHost = room?.host_id === playerId
 
   return (
     <GameContext.Provider value={{
       playerId, roomCode, room, roleCard, gameOver,
+      inviteCode, joiningInvite,
       isHost, error, setError,
       send, createRoom, joinRoom, leaveRoom,
     }}>
