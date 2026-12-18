@@ -22,18 +22,54 @@ const MODES = [
   },
 ]
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Fallback below for non-HTTPS contexts
+    }
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  document.body.removeChild(textarea)
+  return ok
+}
+
 export default function LobbyScreen() {
   const { room, playerId, isHost, send, leaveRoom } = useGame()
   const [copied, setCopied] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(false)
 
   const connectedPlayers = room?.players?.filter((p) => p.connected) ?? []
   const maxImpostors = Math.floor((connectedPlayers.length - 1) / 2)
   const canStart = isHost && connectedPlayers.length >= 3
+  const inviteUrl = room?.code ? `${window.location.origin}/?room=${room.code}` : ''
 
-  const copyCode = () => {
-    navigator.clipboard?.writeText(room.code).catch(() => {})
+  const copyCode = async () => {
+    if (!room?.code) return
+    await copyText(room.code)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const copyInviteLink = async () => {
+    if (!inviteUrl) return
+    await copyText(inviteUrl)
+    setLinkCopied(true)
+    setTimeout(() => setLinkCopied(false), 2000)
   }
 
   return (
@@ -47,14 +83,22 @@ export default function LobbyScreen() {
         <div className="w-12" />
       </div>
 
-      {/* Room code */}
+      {/* Room code & invite link */}
       <div className="bg-slate-900 rounded-2xl p-5 mb-3 text-center">
         <p className="text-slate-400 text-xs mb-2 uppercase tracking-wider">Share this code</p>
-        <button onClick={copyCode} className="group w-full">
+        <button type="button" onClick={copyCode} className="group w-full">
           <div className="font-mono text-5xl font-black text-white tracking-widest group-hover:text-violet-400 transition-colors">
             {room?.code}
           </div>
-          <p className="text-slate-500 text-xs mt-2">{copied ? '✓ Copied!' : 'Tap to copy'}</p>
+          <p className="text-slate-500 text-xs mt-2">{copied ? '✓ Code copied!' : 'Tap code to copy'}</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={copyInviteLink}
+          className="mt-4 w-full bg-slate-800 hover:bg-slate-700 active:bg-slate-750 border border-slate-700 text-violet-300 font-semibold py-2.5 px-4 rounded-xl text-sm transition-colors"
+        >
+          {linkCopied ? '✓ Invite link copied!' : '🔗 Copy Invite Link'}
         </button>
       </div>
 
