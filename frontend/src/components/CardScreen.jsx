@@ -71,10 +71,14 @@ export default function CardScreen() {
                 <p className="text-slate-300 text-sm leading-relaxed">
                   Blend in. Listen carefully to others' clues to figure out the word.
                 </p>
+              ) : isGuessMode && isImpostor ? (
+                <p className="text-slate-300 text-sm leading-relaxed">
+                  Blend in. You only know the category — listen carefully to others&apos; answers to figure out the question.
+                </p>
               ) : (
                 <>
                   <p className="text-slate-400 text-xs mb-1">
-                    {isGuessMode && !isImpostor ? 'Your Question' : 'Your Word'}
+                    {isGuessMode ? 'Your Question' : 'Your Word'}
                   </p>
                   <p className="text-white font-bold text-xl leading-snug">{roleCard?.word}</p>
                 </>

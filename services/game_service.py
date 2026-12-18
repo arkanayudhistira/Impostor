@@ -67,8 +67,6 @@ def get_public_state(room: GameRoom) -> dict:
         "mode": room.mode.value,
         "impostor_count": room.impostor_count,
         "category": room.category,
-        # revealed to all once discussion starts so players can debate whose answer was off
-        "question": room.secret_word if room.mode == GameMode.guess and room.phase not in (GamePhase.lobby, GamePhase.category_input, GamePhase.card_viewing) else None,
         "category_giver_id": category_giver_id,
         "players": [
             {

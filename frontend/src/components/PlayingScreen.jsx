@@ -1,7 +1,7 @@
 import { useGame } from '../context/GameContext'
 
 export default function PlayingScreen() {
-  const { room, playerId, send } = useGame()
+  const { room, playerId, roleCard, send } = useGame()
 
   const myPlayer = room?.players?.find((p) => p.player_id === playerId)
   const hasReady = myPlayer?.ready_to_vote ?? false
@@ -18,11 +18,11 @@ export default function PlayingScreen() {
         <p className="text-white font-black text-2xl">{room?.category}</p>
       </div>
 
-      {/* Question — revealed to all during discussion in guess mode */}
-      {room?.mode === 'guess' && room?.question && (
+      {/* Question — shown only to regular players during discussion in guess mode */}
+      {room?.mode === 'guess' && roleCard?.role !== 'impostor' && roleCard?.word && (
         <div className="bg-indigo-950 border-2 border-indigo-600 rounded-2xl p-4 mb-4 text-center">
           <p className="text-indigo-400 text-xs uppercase tracking-wider mb-1">The Question</p>
-          <p className="text-white font-semibold text-base leading-snug">{room.question}</p>
+          <p className="text-white font-semibold text-base leading-snug">{roleCard.word}</p>
         </div>
       )}
 
