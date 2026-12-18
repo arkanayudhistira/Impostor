@@ -47,7 +47,13 @@ export function GameProvider({ children }) {
       try {
         const msg = JSON.parse(data)
         switch (msg.type) {
-          case 'room_updated': setRoom(msg.data); break
+          case 'room_updated':
+            setRoom(msg.data)
+            if (msg.data?.phase === 'lobby' || msg.data?.phase === 'category_input') {
+              setRoleCard(null)
+              setGameOver(null)
+            }
+            break
           case 'role_card':    setRoleCard(msg.data); break
           case 'game_over':    setGameOver(msg.data); break
           case 'error':        setError(msg.data?.message ?? 'Server error'); break
